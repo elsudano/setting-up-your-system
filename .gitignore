@@ -1,6 +1,6 @@
 *.retry
 roles/
-virtualenv/
+venv/
 vault/credentials.txt
 .vagrant
 *.bak

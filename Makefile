@@ -1,10 +1,10 @@
 SHELL = /bin/bash
 INVENTORY = inventory.yml
 PYTHON_VERSION = 3
-VIRTUALENV = virtualenv
+VIRTUALENV = venv
 VAULT_ANSIBLE = vault
 NUM = $(shell ls -A roles/ | wc -l)
-ANSIBLE_VAULT_FILES != find . -type f -name vault.yml -not -path '*/*.template/*'
+ANSIBLE_VAULT_FILES =: find . -type f -name vault.yml -not -path '*/*.template/*'
 
 .PHONY: help
 help:
@@ -13,17 +13,19 @@ help:
 	| awk 'BEGIN {FS = ":.*?## "}{printf "\033[36m%-30s\033[39m %s\n", $$1, $$2}' \
 	| sort -u
 
-$(VIRTUALENV):
-	python$(PYTHON_VERSION) -m venv $(VIRTUALENV)
-	$(call virtualenv, $(VIRTUALENV), pip install --no-cache-dir --upgrade 'ansible' 'pip' 'passlib')
+$(VIRTUALENV): .virtualenv_packages
+	@if [ ! -d "$(VIRTUALENV)" ]; then \
+		python$(PYTHON_VERSION) -m venv $(VIRTUALENV); \
+		$(call virtualenv, $(VIRTUALENV), pip install --no-cache-dir --upgrade 'ansible' 'pip' 'passlib'); \
+	fi
 
-ansible-check: $(VIRTUALENV) .requirements ## Perform an Ansible check
+ansible-check: .requirements ## Perform an Ansible check
 	$(call virtualenv, $(VIRTUALENV), ansible-playbook -i $(INVENTORY) site.yml --diff --check $(EXTRA))
 
-ansible-run: $(VIRTUALENV) .requirements ## Perform an Ansible execution
+ansible-run: .requirements ## Perform an Ansible execution
 	$(call virtualenv, $(VIRTUALENV), ansible-playbook -i $(INVENTORY) site.yml --diff $(EXTRA))
 
-ansible-inventory: $(VIRTUALENV) .requirements ## You can see all the hosts that you have in your inventory or just one using HOST=server
+ansible-inventory: .requirements ## You can see all the hosts that you have in your inventory or just one using HOST=server
 ifeq ($(HOST),)	
 	$(call virtualenv, $(VIRTUALENV), ansible-inventory --inventory $(INVENTORY) --list $(EXTRA))
 else
@@ -65,8 +67,11 @@ endef
 .check_vault_file: $(VAULT_ANSIBLE)/credentials.txt
 	@bash -c 'if [ ! -s $(VAULT_ANSIBLE)/credentials.txt ]; then echo "Please create the $(VAULT_ANSIBLE)/credentials.txt file with the password inside"; fi;'
 
-.virtualenv-package:
-	@sudo apt-get update; sudo apt-get -y install python$(PYTHON_VERSION)-virtualenv
+.virtualenv_packages:
+	@if ! apt list --installed python$(PYTHON_VERSION)-virtualenv >/dev/null 2>&1; then \
+		echo "Instalando dependencias de python-virtualenv..."; \
+		sudo apt-get update; sudo apt-get -y install python$(PYTHON_VERSION)-virtualenv python$(PYTHON_VERSION)-venv; \
+	fi
 
 .upload:
 ifeq ($(MESSAGE),)
@@ -84,7 +89,7 @@ endif
 
 .requirements: $(VIRTUALENV) requirements.yml
 ifeq ($(NUM),0)
-	$(call virtualenv, $(VIRTUALENV), ansible-galaxy install -r requirements.yml -p roles/ -f $(EXTRA))
+	$(call virtualenv, $(VIRTUALENV), ansible-galaxy install -r requirements.yml -p roles/)
 endif
 
 .PHONY: $(PHONY)
